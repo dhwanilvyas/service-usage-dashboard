@@ -8,7 +8,7 @@ import {
   filterUsageRows,
   findWorseningService,
   normalizeUsageRows,
-} from "@service-usage/usage-data";
+} from "../src/lib/usage-data.mjs";
 
 const sampleRow = (overrides = {}) => ({
   date: "2026-10-01",

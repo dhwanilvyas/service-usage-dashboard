@@ -28,7 +28,7 @@ Open [http://localhost:3000](http://localhost:3000). The API is available at `/a
 
 ## Data handling
 
-The source file is kept unchanged at `packages/usage-data/data/service-usage.json`. The data package applies a repeatable normalization step when the API loads it:
+The source file is kept unchanged at `data/service-usage.json`. The API loads it through `src/lib/usage-data.mjs`, which applies a repeatable normalization step:
 
 - Service names are trimmed and lowercased, so `Payments-API` maps to `payments-api`.
 - Exact duplicate rows are removed.
@@ -54,7 +54,7 @@ The data tests cover exact duplicate removal, service-name normalization, aggreg
 
 ## Deploy to Vercel
 
-Import the Git repository into Vercel and set the project root directory to `apps/dashboard`. The app uses the workspace package in `packages/usage-data`; make sure the deployment includes source files outside the app root if Vercel asks. No environment variables or writable filesystem are required; the JSON dataset is bundled with the app.
+Import the Git repository into Vercel with the project root at the repository root. No environment variables or writable filesystem are required; the JSON dataset is bundled with the app.
 
 ## One thing I would change
 

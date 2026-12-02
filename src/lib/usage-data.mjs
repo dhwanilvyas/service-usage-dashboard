@@ -1,4 +1,4 @@
-import rawRows from "./data/service-usage.json" with { type: "json" };
+import rawRows from "../../data/service-usage.json" with { type: "json" };
 
 const canonicalService = (value) => String(value ?? "").trim().toLowerCase();
 const roundCents = (value) => Math.round((value + Number.EPSILON) * 100) / 100;

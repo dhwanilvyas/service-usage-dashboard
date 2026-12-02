@@ -5,7 +5,7 @@ import {
   SOURCE_DATE_RANGE,
   USAGE_ROWS,
   filterUsageRows,
-} from "@service-usage/usage-data";
+} from "@/lib/usage-data.mjs";
 
 const isDate = (value: string | null) => {
   if (!value) return true;

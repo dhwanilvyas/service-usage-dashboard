@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { findWorseningService, type UsageRow } from "@service-usage/usage-data";
+import { findWorseningService, type UsageRow } from "@/lib/usage-data.mjs";
 import { Activity, ArrowUpRight, CalendarDays, CircleCheck, CircleDollarSign, Search, TriangleAlert, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
