@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { findWorseningService, type UsageRow } from "@/lib/usage-data.mjs";
-import { Activity, ArrowUpRight, CalendarDays, CircleCheck, CircleDollarSign, Search, TriangleAlert, X } from "lucide-react";
+import { Activity, ArrowUpRight, CircleCheck, CircleDollarSign, Search, TriangleAlert, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -35,6 +35,11 @@ const serviceNames: Record<string, string> = {
 };
 
 function titleForService(service: string) { return serviceNames[service] ?? service; }
+function shiftDate(date: string, days: number) {
+  const value = new Date(`${date}T00:00:00.000Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
 function dateLabel(date: string, options?: Intl.DateTimeFormatOptions) {
   return date ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...options }).format(new Date(`${date}T00:00:00Z`)) : "—";
 }
@@ -102,11 +107,37 @@ export default function Dashboard() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [query, setQuery] = useState("");
+  const [filtersReady, setFiltersReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const timer = window.setTimeout(() => {
+      setService(params.get("service") || "all");
+      setFrom(params.get("from") || "");
+      setTo(params.get("to") || "");
+      setQuery(params.get("q") || "");
+      setFiltersReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    const params = new URLSearchParams();
+    if (service !== "all") params.set("service", service);
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    if (query.trim()) params.set("q", query.trim());
+    const search = params.toString();
+    const nextUrl = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [filtersReady, service, from, to, query]);
+
+  useEffect(() => {
+    if (!filtersReady) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       const params = new URLSearchParams();
@@ -131,7 +162,7 @@ export default function Dashboard() {
       }
     }, query ? 180 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [service, from, to, query, retryCount]);
+  }, [filtersReady, service, from, to, query, retryCount]);
 
   const rows = payload?.rows ?? EMPTY_ROWS;
   const overview = useMemo(() => {
@@ -140,6 +171,13 @@ export default function Dashboard() {
     return { requests, errors, errorRate: requests ? errors / requests : 0, spend: rows.reduce((sum, row) => sum + row.cost_usd, 0) };
   }, [rows]);
   const trend = useMemo(() => findWorseningService(rows), [rows]);
+  const applyTrendFilters = () => {
+    if (!trend || !rows.length) return;
+    const endDate = rows.reduce((latest, row) => row.date > latest ? row.date : latest, rows[0].date);
+    setService(trend.service);
+    setFrom(shiftDate(endDate, -13));
+    setTo(endDate);
+  };
   const serviceRows = useMemo(() => {
     const grouped = new Map<string, { requests: number; errors: number; spend: number; latency: number | null }>();
     for (const row of rows) {
@@ -151,21 +189,30 @@ export default function Dashboard() {
     return [...grouped.entries()].map(([name, value]) => ({ ...value, name, errorRate: value.requests ? value.errors / value.requests : 0 })).sort((a, b) => b.errorRate - a.errorRate);
   }, [rows]);
   const maxErrorRate = Math.max(0.0001, ...serviceRows.map((row) => row.errorRate));
-  const dataQuality = payload?.dataQuality;
+  const hasActiveFilters = Boolean(payload && (
+    service !== "all" || from !== payload.sourceDateRange.from || to !== payload.sourceDateRange.to || query.trim()
+  ));
+  const clearFilters = () => {
+    if (!payload) return;
+    setService("all");
+    setFrom(payload.sourceDateRange.from);
+    setTo(payload.sourceDateRange.to);
+    setQuery("");
+  };
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="#overview" aria-label="Northstar operations home"><span className="brand-mark"><span /></span><span>northstar<span className="brand-sub">OPERATIONS</span></span></a>
+        <a className="brand" href="#overview" aria-label="Service usage home"><span className="brand-mark"><Activity aria-hidden="true" /></span><span>Service usage<span className="brand-sub">OPERATIONS</span></span></a>
         <div className="sidebar-section-label">WORKSPACE</div>
-        <nav className="side-nav" aria-label="Main navigation"><a href="#overview" className="nav-link active"><span className="nav-icon">◫</span>Overview</a><a href="#services" className="nav-link"><span className="nav-icon">▦</span>Services<span className="nav-count">8</span></a></nav>
+        <nav className="side-nav" aria-label="Main navigation"><a href="#overview" className="nav-link active"><span className="nav-icon">◫</span>Overview</a></nav>
         <div className="sidebar-bottom"><div className="sidebar-status"><span className="status-dot" />All systems operational</div><div className="workspace-card"><div className="workspace-avatar">OP</div><div><strong>Operations</strong><span>Morning review</span></div><span className="more-dots">···</span></div></div>
       </aside>
 
       <main id="overview" className="main-content">
         <header className="topbar"><div className="breadcrumb"><span>Workspace</span><span className="crumb-separator">/</span><strong>Usage</strong></div><div className="topbar-right"><span className="data-live"><i /> DATA SNAPSHOT</span><span className="avatar">DV</span></div></header>
         <div className="page-content">
-          <section className="page-heading"><div><p className="eyebrow">OPERATIONS OVERVIEW <span>·</span> 30 DAY WINDOW</p><h1>Service usage</h1><p className="page-subtitle">A clear read on traffic, reliability, and spend across your services.</p></div><div className="snapshot-date"><CalendarDays aria-hidden="true" className="calendar-icon" /><span>{from ? `${dateLabel(from, { year: "numeric" })} — ${dateLabel(to, { year: "numeric" })}` : "Loading date range"}</span></div></section>
+          <section className="page-heading"><h1>Service usage</h1></section>
 
           <section className="filter-bar" aria-label="Usage filters">
             <label className="filter-field service-filter"><span className="filter-label">SERVICE</span><select value={service} onChange={(event) => setService(event.target.value)}><option value="all">All services</option>{(payload?.services ?? []).map((item) => <option key={item} value={item}>{titleForService(item)}</option>)}</select></label>
@@ -173,6 +220,7 @@ export default function Dashboard() {
             <label className="filter-field date-filter"><span className="filter-label">FROM</span><Input className="date-input" aria-label="Start date" type="date" value={from} min={payload?.sourceDateRange.from} max={to || payload?.sourceDateRange.to} onChange={(event) => setFrom(event.target.value)} /></label>
             <label className="filter-field date-filter"><span className="filter-label">TO</span><Input className="date-input" aria-label="End date" type="date" value={to} min={from || payload?.sourceDateRange.from} max={payload?.sourceDateRange.to} onChange={(event) => setTo(event.target.value)} /></label>
             <label className="search-field"><Search aria-hidden="true" className="search-icon" /><Input className="search-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search service or region" aria-label="Search service or region" />{query && <Button className="clear-search" variant="ghost" size="icon" type="button" onClick={() => setQuery("")} aria-label="Clear search"><X /></Button>}</label>
+            {hasActiveFilters && <Button className="clear-filters" variant="outline" size="sm" type="button" onClick={clearFilters}><X aria-hidden="true" />Clear filters</Button>}
           </section>
 
           {error && <div className="error-banner" role="alert"><span>{error}</span><Button variant="outline" size="sm" type="button" onClick={() => setRetryCount((value) => value + 1)}>Retry</Button></div>}
@@ -183,10 +231,12 @@ export default function Dashboard() {
             <MetricCard label="Net spend" value={moneyFormat.format(overview.spend)} detail="Across selected services" icon={<CircleDollarSign />} tone="green" />
           </section>
 
-          <section className="insight-card" aria-live="polite">
+          <section className={`insight-card${trend ? " has-action" : ""}`} aria-live="polite">
+            {trend && <span className="sr-only">A worsening service was found. Activate this alert to filter to its latest 14-day trend.</span>}
             <div className={`insight-icon ${trend ? "warning" : "healthy"}`}>{trend ? <TriangleAlert /> : <CircleCheck />}</div>
             <div className="insight-copy"><strong>{trend ? `${titleForService(trend.service)} is trending up` : "No service is trending worse"}</strong><p>{trend ? `Error rate rose ${trend.changePoints.toFixed(2)} percentage points, from ${percentFormat.format(trend.previousRate)} to ${percentFormat.format(trend.recentRate)} in the latest 7 days.` : rows.length && new Set(rows.map((row) => row.date)).size < 14 ? "Choose at least 14 days to compare the latest week with the week before." : "The latest 7 days have no higher service error rate than the preceding 7 days."}</p></div>
-            {trend && <div className="insight-period"><span>RECENT VOLUME</span><strong>{compactFormat.format(trend.recentRequests)} req</strong></div>}<Badge variant="outline" className="insight-label">{trend ? "NEEDS A LOOK" : "LOOKING STEADY"}</Badge>
+            {trend && <div className="insight-period"><span>RECENT VOLUME</span><strong>{compactFormat.format(trend.recentRequests)} req</strong></div>}<Badge variant="outline" className="insight-label">{trend ? "VIEW 14 DAYS →" : "LOOKING STEADY"}</Badge>
+            {trend && <button type="button" className="insight-hit-area" onClick={applyTrendFilters} aria-label={`Filter to ${titleForService(trend.service)} and its latest 14 days`} />}
           </section>
 
           <div className="dashboard-grid">
@@ -196,8 +246,6 @@ export default function Dashboard() {
 
           <Card className="panel table-panel"><div className="panel-heading table-heading"><div><h2>Service breakdown</h2><p>Compare volume, reliability, and cost for the selected window.</p></div><span className="table-note">Sorted by error rate <span>↓</span></span></div><div className="table-scroll"><table><thead><tr><th>SERVICE</th><th>REQUESTS</th><th>ERROR RATE</th><th>NET SPEND</th><th>PEAK P95</th></tr></thead><tbody>{serviceRows.map((item, index) => <tr key={item.name}><td><span className={`table-service-icon icon-${index % 4}`}>{titleForService(item.name).slice(0, 1)}</span><strong>{titleForService(item.name)}</strong></td><td>{numberFormat.format(item.requests)}</td><td><span className={`rate-pill ${item.errorRate > .02 ? "rate-high" : item.errorRate > .01 ? "rate-mid" : "rate-low"}`}><i />{percentFormat.format(item.errorRate)}</span></td><td>{moneyFormat.format(item.spend)}</td><td>{item.latency === null ? <span className="muted">No data</span> : `${numberFormat.format(item.latency)} ms`}</td></tr>)}{!serviceRows.length && <tr><td colSpan={5} className="empty-row">No service data matches these filters.</td></tr>}</tbody></table></div></Card>
 
-          {dataQuality && <details className="data-notes"><summary><span className="note-icon">i</span>Data notes<span className="notes-summary">{dataQuality.sourceRows} source rows · {dataQuality.normalizedRows} daily service records</span></summary><div className="notes-content"><p>We removed {dataQuality.exactDuplicatesRemoved} exact duplicate, normalized {dataQuality.serviceNamesNormalized} service name, and combined duplicate service-day rows. One service-day is absent ({dataQuality.missingServiceDays}); it remains missing rather than being filled with zero. Missing p95 values ({dataQuality.missingP95Rows}) remain blank; combined p95 uses the highest available report. The negative cost row ({dataQuality.negativeCostRows}) is retained as a credit in net spend.</p></div></details>}
-          <footer className="page-footer"><span>Service usage dashboard</span><span>Source data · Oct 1–30, 2026</span></footer>
         </div>
       </main>
     </div>

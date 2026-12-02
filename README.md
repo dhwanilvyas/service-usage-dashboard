@@ -26,15 +26,21 @@ Open [http://localhost:3000](http://localhost:3000). The API is available at `/a
 | `to` | `to=2026-10-20` | Include dates on or before this day |
 | `q` | `q=ap-south-1` | Search service, date, or region |
 
+The API returns all 239 normalized daily records without pagination. That is a small response for this 30-day, eight-service dataset, and the dashboard needs the complete selected range for its summary metrics, trend line, and service ranking. If the dataset grows substantially, I would move those calculations into server-side summaries and paginate the detailed breakdown.
+
 ## Data handling
 
-The source file is kept unchanged at `data/service-usage.json`. The API loads it through `src/lib/usage-data.mjs`, which applies a repeatable normalization step:
+The source file is kept unchanged at `data/service-usage.json`; the cleanup happens at API load time in `src/lib/usage-data.mjs`. Source row numbers below count JSON records from 1, not file lines.
 
-- Service names are trimmed and lowercased, so `Payments-API` maps to `payments-api`.
-- Exact duplicate rows are removed.
-- Rows for the same service and date are combined: requests, errors, and costs are summed. This combines capitalization variants into one daily service record.
-- p95 values are not additive. For a combined day, the dashboard shows the highest available reported p95 as a conservative signal. Missing p95 values remain missing.
-- Negative cost is retained as a credit and included in net spend.
+| Source data | Handling |
+| --- | --- |
+| Row 91 duplicates row 90 exactly: 2026-10-12 `payments-api`, 92,895 requests, 280 errors, p95 167 ms, $92.04 | Drop the duplicate row. |
+| Row 152 spells the service `Payments-API`; row 147 is the same service and day with lowercase spelling | Normalize the name, then combine the two rows for 2026-10-19: 683,433 requests, 1,182 errors, $244.01, and the highest reported p95 of 183 ms. |
+| Row 38 (`media-resize`, 2026-10-05) and row 114 (`auth-api`, 2026-10-15) have `p95_ms: null` | Keep p95 missing; do not invent a latency value. |
+| Row 67 (`search`, 2026-10-09) has `cost_usd: -130.28` | Keep it as a credit and include it in net spend. |
+| `web-gateway` has no row for 2026-10-19 | Leave the service-day absent; do not add a zero-usage row. |
+
+The normalizer also trims and lowercases service names and removes exact duplicates before grouping by service and date. For a grouped day, requests, errors, and costs are summed; p95 uses the highest available report because percentiles are not additive.
 
 For the supplied file, this produces 239 daily service records from 241 source rows, covering eight normalized services. It removes one exact duplicate, normalizes one service name, retains two missing p95 values, and keeps one negative cost row.
 
