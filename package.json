@@ -1,0 +1,16 @@
+{
+  "name": "service-usage-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/dashboard",
+    "packages/usage-data"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@service-usage/dashboard",
+    "build": "npm run build --workspace=@service-usage/dashboard",
+    "start": "npm run start --workspace=@service-usage/dashboard",
+    "lint": "npm run lint --workspace=@service-usage/dashboard",
+    "test": "node --test"
+  }
+}
