@@ -139,13 +139,14 @@ export default function Dashboard() {
   useEffect(() => {
     if (!filtersReady) return;
     const controller = new AbortController();
+    const loadingTimer = window.setTimeout(() => setLoading(true), 0);
     const timer = window.setTimeout(async () => {
       const params = new URLSearchParams();
       if (service !== "all") params.set("service", service);
       if (from) params.set("from", from);
       if (to) params.set("to", to);
       if (query.trim()) params.set("q", query.trim());
-      setLoading(true); setError("");
+      setError("");
       try {
         const response = await fetch(`/api/usage?${params}`, { signal: controller.signal });
         if (!response.ok) {
@@ -161,7 +162,7 @@ export default function Dashboard() {
         if (!controller.signal.aborted) setLoading(false);
       }
     }, query ? 180 : 0);
-    return () => { window.clearTimeout(timer); controller.abort(); };
+    return () => { window.clearTimeout(loadingTimer); window.clearTimeout(timer); controller.abort(); };
   }, [filtersReady, service, from, to, query, retryCount]);
 
   const rows = payload?.rows ?? EMPTY_ROWS;
@@ -223,6 +224,8 @@ export default function Dashboard() {
             {hasActiveFilters && <Button className="clear-filters" variant="outline" size="sm" type="button" onClick={clearFilters}><X aria-hidden="true" />Clear filters</Button>}
           </section>
 
+          {(query.trim() || loading) && <p className="search-status" role="status">{loading ? query.trim() ? `Searching for “${query.trim()}”…` : "Updating dashboard…" : rows.length ? `${numberFormat.format(rows.length)} daily records match “${query.trim()}” across ${serviceRows.length} ${serviceRows.length === 1 ? "service" : "services"}.` : `No results for “${query.trim()}”. Try a service name or region.`}</p>}
+
           {error && <div className="error-banner" role="alert"><span>{error}</span><Button variant="outline" size="sm" type="button" onClick={() => setRetryCount((value) => value + 1)}>Retry</Button></div>}
 
           <section className={`metric-grid ${loading && !payload ? "is-loading" : ""}`} aria-label="Usage summary">
@@ -241,10 +244,10 @@ export default function Dashboard() {
 
           <div className="dashboard-grid">
             <Card className="panel traffic-panel"><div className="panel-heading"><div><h2>Traffic &amp; reliability</h2><p>Daily requests and error rate</p></div><span className="panel-period">{from && to ? `${dateLabel(from)} – ${dateLabel(to)}` : "Selected range"}</span></div><TrendChart rows={rows} /></Card>
-            <Card className="panel service-panel" id="services"><div className="panel-heading"><div><h2>Service health</h2><p>Ranked by error rate</p></div><span className="service-total">{serviceRows.length} services</span></div>{serviceRows.length ? <div className="service-list">{serviceRows.slice(0, 5).map((item, index) => <div className="service-health-row" key={item.name}><span className={`service-rank ${index === 0 ? "rank-alert" : ""}`}>{String(index + 1).padStart(2, "0")}</span><div className="service-health-main"><div className="service-health-top"><strong>{titleForService(item.name)}</strong><span>{percentFormat.format(item.errorRate)}</span></div><div className="rate-track"><span className={`rate-fill ${index === 0 ? "alert-fill" : ""}`} style={{ width: `${Math.max(3, item.errorRate / maxErrorRate * 100)}%` }} /></div></div></div>)}</div> : <div className="empty-list">No services match these filters.</div>}</Card>
+            <Card className="panel service-panel" id="services"><div className="panel-heading"><div><h2>Service health</h2><p>Ranked by error rate</p></div><span className="service-total">{serviceRows.length} services</span></div>{serviceRows.length ? <div className="service-list">{serviceRows.slice(0, 5).map((item, index) => <div className="service-health-row" key={item.name}><span className={`service-rank ${index === 0 ? "rank-alert" : ""}`}>{String(index + 1).padStart(2, "0")}</span><div className="service-health-main"><div className="service-health-top"><strong>{titleForService(item.name)}</strong><span>{percentFormat.format(item.errorRate)}</span></div><div className="rate-track"><span className={`rate-fill ${index === 0 ? "alert-fill" : ""}`} style={{ width: `${Math.max(3, item.errorRate / maxErrorRate * 100)}%` }} /></div></div></div>)}</div> : <div className="empty-list">{loading ? "Updating service results…" : query.trim() ? `No results for “${query.trim()}”.` : "No services match these filters."}</div>}</Card>
           </div>
 
-          <Card className="panel table-panel"><div className="panel-heading table-heading"><div><h2>Service breakdown</h2><p>Compare volume, reliability, and cost for the selected window.</p></div><span className="table-note">Sorted by error rate <span>↓</span></span></div><div className="table-scroll"><table><thead><tr><th>SERVICE</th><th>REQUESTS</th><th>ERROR RATE</th><th>NET SPEND</th><th>PEAK P95</th></tr></thead><tbody>{serviceRows.map((item, index) => <tr key={item.name}><td><span className={`table-service-icon icon-${index % 4}`}>{titleForService(item.name).slice(0, 1)}</span><strong>{titleForService(item.name)}</strong></td><td>{numberFormat.format(item.requests)}</td><td><span className={`rate-pill ${item.errorRate > .02 ? "rate-high" : item.errorRate > .01 ? "rate-mid" : "rate-low"}`}><i />{percentFormat.format(item.errorRate)}</span></td><td>{moneyFormat.format(item.spend)}</td><td>{item.latency === null ? <span className="muted">No data</span> : `${numberFormat.format(item.latency)} ms`}</td></tr>)}{!serviceRows.length && <tr><td colSpan={5} className="empty-row">No service data matches these filters.</td></tr>}</tbody></table></div></Card>
+          <Card className="panel table-panel" aria-busy={loading}><div className="panel-heading table-heading"><div><h2>Service breakdown</h2><p>Compare volume, reliability, and cost for the selected window.</p></div><span className="table-note">Sorted by error rate <span>↓</span></span></div><div className="table-scroll"><table><thead><tr><th>SERVICE</th><th>REQUESTS</th><th>ERROR RATE</th><th>NET SPEND</th><th>PEAK P95</th></tr></thead><tbody>{serviceRows.map((item, index) => <tr key={item.name}><td><span className={`table-service-icon icon-${index % 4}`}>{titleForService(item.name).slice(0, 1)}</span><strong>{titleForService(item.name)}</strong></td><td>{numberFormat.format(item.requests)}</td><td><span className={`rate-pill ${item.errorRate > .02 ? "rate-high" : item.errorRate > .01 ? "rate-mid" : "rate-low"}`}><i />{percentFormat.format(item.errorRate)}</span></td><td>{moneyFormat.format(item.spend)}</td><td>{item.latency === null ? <span className="muted">No data</span> : `${numberFormat.format(item.latency)} ms`}</td></tr>)}{!serviceRows.length && <tr><td colSpan={5} className="empty-row">{loading ? "Updating results…" : query.trim() ? `No rows match “${query.trim()}”. Try a service name or region.` : "No service data matches these filters."}</td></tr>}</tbody></table></div></Card>
 
         </div>
       </main>

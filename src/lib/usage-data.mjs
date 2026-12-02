@@ -1,6 +1,7 @@
 import rawRows from "../../data/service-usage.json" with { type: "json" };
 
 const canonicalService = (value) => String(value ?? "").trim().toLowerCase();
+const normalizeSearchText = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const roundCents = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 const stableRowKey = (row) => JSON.stringify(
   Object.keys(row).sort().map((key) => [key, row[key]]),
@@ -90,14 +91,14 @@ export function filterUsageRows(rows, filters = {}) {
   const service = filters.service && filters.service !== "all"
     ? canonicalService(filters.service)
     : null;
-  const query = String(filters.query ?? "").trim().toLowerCase();
+  const query = normalizeSearchText(filters.query);
 
   return rows.filter((row) => {
     if (service && row.service !== service) return false;
     if (filters.from && row.date < filters.from) return false;
     if (filters.to && row.date > filters.to) return false;
     if (query) {
-      const searchable = `${row.service} ${row.date} ${row.regions.join(" ")}`.toLowerCase();
+      const searchable = normalizeSearchText(`${row.service} ${row.date} ${row.regions.join(" ")}`);
       if (!searchable.includes(query)) return false;
     }
     return true;
