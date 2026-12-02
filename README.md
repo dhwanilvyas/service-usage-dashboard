@@ -2,6 +2,8 @@
 
 A 30-day operations dashboard for eight services. It serves a small JSON API and a React dashboard from one Next.js application.
 
+**Live dashboard:** [service-usage-dashboard-psi.vercel.app](https://service-usage-dashboard-psi.vercel.app)
+
 ## Run locally
 
 Requires Node.js 20.9 or newer and npm.
